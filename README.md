@@ -22,6 +22,27 @@ Each temporary holds two 32-bit floats. Sharing slot 0 reduces the total request
 
 ## Hybrid architecture (proposed)
 
+```text
+                         Bufferized MLIR
+                                │
+                ┌───────────────┴───────────────┐
+                ▼                               ▼
+        Compiler analysis                Pretrained encoder
+          │           │                         │
+          │     Buffer features            IR embedding
+          │           │                         │
+          │           └───────────┬─────────────┘
+    Safety constraints            ▼
+          │                   ML ranker
+          │                       │
+          │                 Ranked slots
+          ▼                       │
+    Memory planner ◄──────────────┘
+          │
+          ▼
+    Optimized MLIR
+```
+
 The compiler decides which slots a buffer can safely use. Today the planner picks the first one that fits. A learned model could help when several slots qualify.
 
 For example, suppose two free slots have the same type but only one guarantees 64-byte alignment. If the current buffer can use either slot, saving the aligned slot for a later buffer could avoid another allocation.
