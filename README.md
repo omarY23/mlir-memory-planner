@@ -6,11 +6,13 @@ A C++17 compiler pass that reuses temporary tensor storage in bufferized MLIR. T
 
 The [example](examples/simple_mlp.mlir) computes `ReLU(X × W1) × W2`. Once ReLU reads the first product, the second matrix multiplication can overwrite its storage.
 
-| Temporary | Computation | Live instructions | Slot |
-|---|---|---|---|
-| A | X × W1 | 1–5 | 0 |
-| B | ReLU(A) | 4–8 | 1 |
-| C | B × W2 | 6–9 | 0 |
+```text
+Instruction     1   2   3   4   5   6   7   8   9
+Slot 0          A   A   A   A   A   C   C   C   C
+Slot 1                      B   B   B   B   B
+```
+
+At instruction 5, ReLU reads A and writes B, so they need separate slots. At instruction 6, C can take over A’s slot while B stays live.
 
 Each temporary holds two 32-bit floats. Sharing slot 0 reduces the total requested temporary storage from **24 to 16 bytes (33.33%)**. This figure counts allocation sizes in the example and excludes inputs, weights, output, and allocator overhead. Runtime peak memory and speed remain unmeasured.
 
@@ -18,25 +20,13 @@ Each temporary holds two 32-bit floats. Sharing slot 0 reduces the total request
 2. [First-fit planning](MemoryPlanner.cpp) chooses the first available slot with sufficient capacity and compatible alignment.
 3. [The MLIR pass](MemoryPlanningPass.cpp) groups buffers by exact MemRef type, redirects uses to the slot owner, removes redundant allocations, and moves shared frees past the final use.
 
-## Hybrid architecture
+## Hybrid architecture (proposed)
 
-The current implementation uses deterministic first fit. The proposed extension below adds learned ranking. The compiler retains control of which assignments are legal.
+The compiler decides which slots a buffer can safely use. Today the planner picks the first one that fits. A learned model could help when several slots qualify.
 
-```mermaid
-flowchart LR
-    IR[Bufferized MLIR] --> A[Compiler analysis]
-    A --> F[Buffer features]
-    IR -.-> P[Pretrained model]
-    P -.-> E[IR embedding]
-    F -.-> M[ML ranking model]
-    E -.-> M
-    M -.->|Ranked candidates| S[Safe planner]
-    F -->|First fit| S
-    A -->|Compiler safety constraints| S
-    S --> O[Optimized MLIR]
-```
+For example, suppose two free slots have the same type but only one guarantees 64-byte alignment. If the current buffer can use either slot, saving the aligned slot for a later buffer could avoid another allocation.
 
-**Solid arrows** show the working compiler path. **Dashed arrows** show planned components. The model would combine size, lifetime, and alignment features with an embedding of the surrounding program to rank candidate slots. The planner would reject unsafe suggestions and fall back to first fit. No model or training data is required today.
+The proposed ranker would combine compiler data (size, alignment, and lifetime) with an embedding of the surrounding MLIR from a pretrained model. It would rank the eligible slots. The compiler would check the choice before rewriting the program and fall back to first fit if needed.
 
 ## Build and run
 
