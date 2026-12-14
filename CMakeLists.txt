@@ -1,11 +1,11 @@
 cmake_minimum_required(VERSION 3.16)
 project(MemoryPlanner LANGUAGES CXX)
 
-add_library(planner STATIC MemoryPlanner.cpp)
-target_include_directories(planner PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+add_library(planner STATIC src/memory_planning/MemoryPlanner.cpp)
+target_include_directories(planner PUBLIC src/memory_planning)
 target_compile_features(planner PUBLIC cxx_std_17)
 
-add_executable(planner-demo main.cpp)
+add_executable(planner-demo examples/main.cpp)
 target_link_libraries(planner-demo PRIVATE planner)
 
 set(LOCAL_LLVM "${CMAKE_CURRENT_SOURCE_DIR}/build/llvm/Library")
@@ -16,7 +16,12 @@ if(CMAKE_GENERATOR_INSTANCE AND NOT DEFINED ENV{VSINSTALLDIR})
 endif()
 find_package(MLIR CONFIG QUIET)
 if(MLIR_FOUND)
-    add_executable(memory-opt tools/memory-opt.cpp LifetimeAnalysis.cpp MemoryPlanningPass.cpp)
+    add_executable(memory-opt
+        tools/memory-opt.cpp
+        src/lifetime_analysis/LifetimeAnalysis.cpp
+        src/mlir_passes/MemoryPlanningPass.cpp
+    )
+    target_include_directories(memory-opt PRIVATE src/lifetime_analysis src/mlir_passes)
     target_include_directories(memory-opt SYSTEM PRIVATE ${MLIR_INCLUDE_DIRS} ${LLVM_INCLUDE_DIRS})
     target_link_libraries(memory-opt PRIVATE planner MLIRParser MLIRFuncDialect
         MLIRMemRefDialect MLIRArithDialect MLIRLinalgDialect MLIRPass)

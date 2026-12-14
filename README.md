@@ -16,21 +16,24 @@ At instruction 5, ReLU reads A and writes B, so they need separate slots. At ins
 
 Each temporary holds two 32-bit floats. Sharing slot 0 reduces the total requested temporary storage from **24 to 16 bytes (33.33%)**. This figure counts allocation sizes in the example and excludes inputs, weights, output, and allocator overhead. Runtime peak memory and speed remain unmeasured.
 
-1. [Lifetime analysis](LifetimeAnalysis.cpp) numbers top-level operations and tracks each allocation through its last data access. Both endpoints count, so buffers used by the same instruction cannot share storage.
-2. [First-fit planning](MemoryPlanner.cpp) chooses the first available slot with sufficient capacity and compatible alignment.
-3. [The MLIR pass](MemoryPlanningPass.cpp) groups buffers by exact MemRef type, redirects uses to the slot owner, removes redundant allocations, and moves shared frees past the final use.
+1. [Lifetime analysis](src/lifetime_analysis/LifetimeAnalysis.cpp) numbers top-level operations and tracks each allocation through its last data access. Both endpoints count, so buffers used by the same instruction cannot share storage.
+2. [First-fit planning](src/memory_planning/MemoryPlanner.cpp) chooses the first available slot with sufficient capacity and compatible alignment.
+3. [The MLIR pass](src/mlir_passes/MemoryPlanningPass.cpp) groups buffers by exact MemRef type, redirects uses to the slot owner, removes redundant allocations, and moves shared frees past the final use.
+
+The [standalone demo](examples/main.cpp) calls the planner with hand-written lifetimes. The [command-line tool](tools/memory-opt.cpp) reads MLIR and runs the full pipeline. Each component under `src/` keeps its headers beside its implementation.
 
 ## Benchmarks
 
 The [benchmark](benchmarks/benchmark.py) sums temporary allocation sizes in the original and rewritten MLIR for five small networks. Each uses a batch of one, 32-bit floats, and ReLU between layers.
 
-![Temporary allocation sizes for five MLPs before and after buffer reuse](docs/charts/memory.png)
+<p align="center">
+  <a href="docs/charts/memory.png"><img src="docs/charts/memory.png" width="47%" alt="Temporary allocation sizes for five MLPs before and after buffer reuse"></a>
+  <a href="docs/charts/8x8x8x8.lifetimes.png"><img src="docs/charts/8x8x8x8.lifetimes.png" width="47%" alt="Five intermediate buffers sharing two slots across the three-layer MLP"></a>
+</p>
 
 The three-layer network with width 8 drops from **160 to 64 bytes (60%)**. The narrowing network stays at 40 bytes because the last buffer has a different shape from the available slot.
 
 The lifetime chart shows why two slots suffice for the three-layer network. A, C, and E take turns in slot 0. B and D share slot 1. Bars of the same color never overlap.
-
-![Five intermediate buffers sharing two slots across the three-layer MLP](docs/charts/8x8x8x8.lifetimes.png)
 
 After building `memory-opt`, regenerate the charts with Python and Matplotlib.
 
