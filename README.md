@@ -20,6 +20,25 @@ Each temporary holds two 32-bit floats. Sharing slot 0 reduces the total request
 2. [First-fit planning](MemoryPlanner.cpp) chooses the first available slot with sufficient capacity and compatible alignment.
 3. [The MLIR pass](MemoryPlanningPass.cpp) groups buffers by exact MemRef type, redirects uses to the slot owner, removes redundant allocations, and moves shared frees past the final use.
 
+## Benchmarks
+
+The [benchmark](benchmarks/benchmark.py) sums temporary allocation sizes in the original and rewritten MLIR for five small networks. Each uses a batch of one, 32-bit floats, and ReLU between layers.
+
+![Temporary allocation sizes for five MLPs before and after buffer reuse](docs/charts/memory.png)
+
+The three-layer network with width 8 drops from **160 to 64 bytes (60%)**. The narrowing network stays at 40 bytes because the last buffer has a different shape from the available slot.
+
+The lifetime chart shows why two slots suffice for the three-layer network. A, C, and E take turns in slot 0. B and D share slot 1. Bars of the same color never overlap.
+
+![Five intermediate buffers sharing two slots across the three-layer MLP](docs/charts/8x8x8x8.lifetimes.png)
+
+After building `memory-opt`, regenerate the charts with Python and Matplotlib.
+
+```powershell
+python benchmarks/benchmark.py --out build/readme-charts
+python benchmarks/visualize.py build/readme-charts/results.json
+```
+
 ## Hybrid architecture (proposed)
 
 ```text
